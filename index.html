@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WebGIS Sebaran Sekolah — Kabupaten Kubu Raya</title>
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+
+  <!-- Data GeoJSON (file terpisah) -->
+  <script src="sekolah.js"></script>
+  <script src="admin.js"></script>
+
+  <style>
+    /* ===== VARIABEL WARNA ===== */
+    :root {
+      --bg:       #0f1117;
+      --surface:  #1a1d27;
+      --surface2: #22263a;
+      --border:   #2e3347;
+      --accent:   #4f8ef7;
+      --text:     #e8eaf6;
+      --muted:    #7b82a8;
+      --sd:       #34d399;   /* Hijau  = SD/MI       */
+      --smp:      #60a5fa;   /* Biru   = SMP/MTs     */
+      --sma:      #f59e0b;   /* Kuning = SMA/SMK     */
+      --tinggi:   #c084fc;   /* Ungu   = Perguruan   */
+      --agama:    #fb923c;   /* Oranye = Pesantren   */
+      --paud:     #f472b6;   /* Pink   = PAUD/TK     */
+    }
+
+    /* ===== RESET & LAYOUT ===== */
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ===== HEADER ===== */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 20px;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .title   { font-size:14px; font-weight:700; }
+    .subtitle{ font-size:11px; color:var(--muted); font-family:'Space Mono',monospace; }
+    .badge {
+      background:var(--surface2); border:1px solid var(--border);
+      border-radius:20px; padding:4px 12px;
+      font-size:11px; color:var(--muted); font-family:'Space Mono',monospace;
+    }
+    .badge span { color:var(--accent); font-weight:700; }
+
+    /* ===== MAIN LAYOUT ===== */
+    .main { display:flex; flex:1; overflow:hidden; }
+
+    /* ===== SIDEBAR ===== */
+    .sidebar {
+      width:280px; background:var(--surface);
+      border-right:1px solid var(--border);
+      display:flex; flex-direction:column;
+      flex-shrink:0; overflow:hidden;
+    }
+    .sidebar-section {
+      padding:16px;
+      border-bottom:1px solid var(--border);
+    }
+    .section-label {
+      font-size:10px; font-weight:700; letter-spacing:1.5px;
+      color:var(--muted); text-transform:uppercase; margin-bottom:12px;
+    }
+
+    /* ===== TOMBOL FILTER ===== */
+    .filter-group { display:flex; flex-direction:column; gap:6px; }
+    .filter-btn {
+      display:flex; align-items:center; gap:10px;
+      padding:8px 10px; border-radius:8px;
+      border:1px solid var(--border); background:transparent;
+      cursor:pointer; color:var(--text);
+      font-family:'Plus Jakarta Sans',sans-serif; font-size:12px;
+      transition:all .15s; text-align:left; width:100%;
+    }
+    .filter-btn:hover  { background:var(--surface2); }
+    .filter-btn.active { border-color:currentColor; background:var(--surface2); }
+    .dot   { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+    .count {
+      margin-left:auto; background:var(--surface);
+      border:1px solid var(--border); border-radius:10px;
+      padding:1px 7px; font-size:10px;
+      font-family:'Space Mono',monospace; color:var(--muted);
+    }
+
+    /* ===== STATISTIK ===== */
+    .stats-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .stat-card {
+      background:var(--surface2); border:1px solid var(--border);
+      border-radius:8px; padding:10px; text-align:center;
+    }
+    .stat-num { font-size:22px; font-weight:700; font-family:'Space Mono',monospace; color:var(--accent); }
+    .stat-lbl { font-size:10px; color:var(--muted); margin-top:2px; }
+
+    /* ===== INFO PANEL ===== */
+    #info-panel {
+      margin-top:auto; border-top:1px solid var(--border);
+      padding:16px; background:var(--surface2); min-height:100px;
+    }
+    .info-empty { color:var(--muted); font-size:12px; text-align:center; padding:16px 0; }
+    .info-name  { font-size:13px; font-weight:700; margin-bottom:6px; line-height:1.4; }
+    .info-tag   {
+      display:inline-block; padding:3px 8px; border-radius:20px;
+      font-size:10px; font-weight:600; margin-bottom:8px;
+    }
+
+    /* ===== SEARCH ===== */
+    .search-box {
+      width:100%; background:var(--surface2); border:1px solid var(--border);
+      border-radius:8px; padding:8px 12px; color:var(--text);
+      font-family:'Plus Jakarta Sans',sans-serif; font-size:12px;
+      outline:none; transition:border-color .15s;
+    }
+    .search-box:focus   { border-color:var(--accent); }
+    .search-box::placeholder { color:var(--muted); }
+
+    /* ===== PETA ===== */
+    #map { flex:1; background:#131620; }
+
+    /* ===== OVERRIDE LEAFLET ===== */
+    .leaflet-popup-content-wrapper {
+      background:var(--surface); border:1px solid var(--border);
+      border-radius:10px; color:var(--text);
+      box-shadow:0 8px 32px rgba(0,0,0,.5);
+    }
+    .leaflet-popup-tip          { background:var(--surface); }
+    .leaflet-popup-content      { margin:12px 14px; font-family:'Plus Jakarta Sans',sans-serif; }
+    .leaflet-control-zoom a     { background:var(--surface)!important; color:var(--text)!important; border-color:var(--border)!important; }
+    .leaflet-control-zoom a:hover { background:var(--surface2)!important; }
+    .leaflet-control-attribution { background:rgba(15,17,23,.8)!important; color:var(--muted)!important; }
+    .leaflet-control-attribution a { color:var(--accent)!important; }
+  </style>
+</head>
+
+<body>
+
+<!-- ===== HEADER ===== -->
+<header>
+  <div style="display:flex;align-items:center;">
+    <div class="logo">🗺️</div>
+    <div>
+      <div class="title">WebGIS Sebaran Sekolah</div>
+      <div class="subtitle">Kabupaten Kubu Raya, Kalimantan Barat</div>
+    </div>
+  </div>
+  <div class="badge">Total: <span id="total-count">—</span> sekolah</div>
+</header>
+
+<!-- ===== MAIN ===== -->
+<div class="main">
+
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+
+    <!-- Filter Jenjang -->
+    <div class="sidebar-section">
+      <div class="section-label">Filter Jenjang</div>
+      <div style="margin-bottom:10px;">
+        <input class="search-box" type="text" id="search" placeholder="🔍  Cari nama sekolah...">
+      </div>
+      <div class="filter-group">
+        <button class="filter-btn active" data-jenjang="semua" style="color:#e8eaf6">
+          <div class="dot" style="background:#e8eaf6"></div> Semua Jenjang
+          <span class="count" id="cnt-semua">—</span>
+        </button>
+        <button class="filter-btn" data-jenjang="Pendidikan Dasar" style="color:var(--sd)">
+          <div class="dot" style="background:var(--sd)"></div> SD / MI (Dasar)
+          <span class="count" id="cnt-sd">—</span>
+        </button>
+        <button class="filter-btn" data-jenjang="Pendidikan Menengah Pertama" style="color:var(--smp)">
+          <div class="dot" style="background:var(--smp)"></div> SMP / MTs
+          <span class="count" id="cnt-smp">—</span>
+        </button>
+        <button class="filter-btn" data-jenjang="Pendidikan Menengah Umum" style="color:var(--sma)">
+          <div class="dot" style="background:var(--sma)"></div> SMA / SMK / MA
+          <span class="count" id="cnt-sma">—</span>
+        </button>
+        <button class="filter-btn" data-jenjang="Pendidikan Tinggi" style="color:var(--tinggi)">
+          <div class="dot" style="background:var(--tinggi)"></div> Perguruan Tinggi
+          <span class="count" id="cnt-tinggi">—</span>
+        </button>
+        <button class="filter-btn" data-jenjang="Pendidikan Keagamaan" style="color:var(--agama)">
+          <div class="dot" style="background:var(--agama)"></div> Keagamaan / Pesantren
+          <span class="count" id="cnt-agama">—</span>
+        </button>
+        <button class="filter-btn" data-jenjang="Pendidikan Anak Usia Dini" style="color:var(--paud)">
+          <div class="dot" style="background:var(--paud)"></div> PAUD / TK
+          <span class="count" id="cnt-paud">—</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Statistik -->
+    <div class="sidebar-section">
+      <div class="section-label">Statistik Terlihat</div>
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-num" id="stat-sd">—</div>
+          <div class="stat-lbl">SD / MI</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num" id="stat-smp">—</div>
+          <div class="stat-lbl">SMP / MTs</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num" id="stat-sma">—</div>
+          <div class="stat-lbl">SMA / SMK</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num" id="stat-pt">—</div>
+          <div class="stat-lbl">PT & Lainnya</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Info panel -->
+    <div id="info-panel">
+      <div class="section-label">Info Sekolah</div>
+      <div class="info-empty">Klik titik sekolah<br>untuk melihat detail</div>
+    </div>
+
+  </div><!-- end sidebar -->
+
+  <!-- PETA -->
+  <div id="map"></div>
+
+</div><!-- end main -->
+
+
+<!-- ===== JAVASCRIPT ===== -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+
+// ================================================================
+// 1. WARNA PER JENJANG PENDIDIKAN
+// ================================================================
+var WARNA = {
+  'Pendidikan Dasar'             : '#34d399',  // hijau
+  'Pendidikan Menengah Pertama'  : '#60a5fa',  // biru
+  'Pendidikan Menengah Umum'     : '#f59e0b',  // kuning
+  'Pendidikan Tinggi'            : '#c084fc',  // ungu
+  'Pendidikan Keagamaan'         : '#fb923c',  // oranye
+  'Pendidikan Anak Usia Dini'    : '#f472b6',  // pink
+};
+
+function getWarna(jenjang) {
+  return WARNA[jenjang] || '#94a3b8'; // abu-abu default
+}
+
+
+// ================================================================
+// 2. INISIALISASI PETA
+// ================================================================
+var map = L.map('map', {
+  center : [-0.35, 109.35],  // koordinat tengah Kubu Raya
+  zoom   : 10,
+});
+
+// Basemap gelap dari CartoDB
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  attribution : '&copy; CARTO | Data: BIG 50K',
+  subdomains  : 'abcd',
+  maxZoom     : 19,
+}).addTo(map);
+
+
+// ================================================================
+// 3. TAMPILKAN BATAS KECAMATAN (dari admin.js)
+// ================================================================
+L.geoJSON(dataAdmin, {
+  style: {
+    color       : '#4f8ef7',   // warna garis biru
+    weight      : 1.5,
+    opacity     : 0.6,
+    fillColor   : '#4f8ef7',
+    fillOpacity : 0.04,
+    dashArray   : '4 4',       // garis putus-putus
+  },
+  onEachFeature: function(feature, layer) {
+    // Tooltip nama kecamatan saat hover
+    layer.bindTooltip(feature.properties.NAMOBJ, {
+      direction : 'center',
+      opacity   : 0.9,
+    });
+  }
+}).addTo(map);
+
+
+// ================================================================
+// 4. VARIABEL FILTER & SEARCH
+// ================================================================
+var filterAktif  = 'semua';   // jenjang yang dipilih
+var kataCari     = '';         // kata kunci pencarian
+var layerSekolah = L.layerGroup().addTo(map); // layer untuk marker
+
+
+// ================================================================
+// 5. FUNGSI TAMPILKAN INFO SEKOLAH (sidebar kanan bawah)
+// ================================================================
+function tampilkanInfo(props) {
+  var warna = getWarna(props.REMARK);
+  document.getElementById('info-panel').innerHTML =
+    '<div class="section-label">Info Sekolah</div>' +
+    '<div class="info-name">' + (props.NAMOBJ || '-') + '</div>' +
+    '<div><span class="info-tag" style="background:' + warna + '22;color:' + warna + ';border:1px solid ' + warna + '44">'
+      + (props.REMARK || '-') +
+    '</span></div>';
+}
+
+
+// ================================================================
+// 6. FUNGSI UPDATE STATISTIK
+// ================================================================
+function updateStatistik(features) {
+  var hitung = {};
+  features.forEach(function(f) {
+    var r = f.properties.REMARK || 'Lainnya';
+    hitung[r] = (hitung[r] || 0) + 1;
+  });
+
+  document.getElementById('stat-sd').textContent  = hitung['Pendidikan Dasar'] || 0;
+  document.getElementById('stat-smp').textContent = hitung['Pendidikan Menengah Pertama'] || 0;
+  document.getElementById('stat-sma').textContent = hitung['Pendidikan Menengah Umum'] || 0;
+  document.getElementById('total-count').textContent = features.length;
+
+  var lainnya = (hitung['Pendidikan Tinggi'] || 0)
+              + (hitung['Pendidikan Keagamaan'] || 0)
+              + (hitung['Pendidikan Anak Usia Dini'] || 0);
+  document.getElementById('stat-pt').textContent = lainnya;
+}
+
+
+// ================================================================
+// 7. FUNGSI RENDER MARKER SEKOLAH
+// ================================================================
+function renderSekolah() {
+  layerSekolah.clearLayers(); // hapus marker lama
+
+  // Filter data berdasarkan jenjang & kata cari
+  var hasilFilter = dataSekolah.features.filter(function(f) {
+    var cocokJenjang = filterAktif === 'semua' || f.properties.REMARK === filterAktif;
+    var cocokCari    = !kataCari || (f.properties.NAMOBJ || '').toLowerCase().includes(kataCari);
+    return cocokJenjang && cocokCari;
+  });
+
+  updateStatistik(hasilFilter);
+
+  // Buat marker untuk setiap sekolah yang lolos filter
+  hasilFilter.forEach(function(f) {
+    var lon   = f.geometry.coordinates[0];
+    var lat   = f.geometry.coordinates[1];
+    var warna = getWarna(f.properties.REMARK);
+
+    // Buat lingkaran sebagai marker
+    var marker = L.circleMarker([lat, lon], {
+      radius      : 5,
+      fillColor   : warna,
+      color       : '#0f1117',
+      weight      : 1.2,
+      fillOpacity : 0.85,
+    });
+
+    // Klik marker → tampilkan info di sidebar
+    marker.on('click', function() {
+      tampilkanInfo(f.properties);
+    });
+
+    // Hover: perbesar marker
+    marker.on('mouseover', function() { this.setStyle({ radius: 8, weight: 2 }); });
+    marker.on('mouseout',  function() { this.setStyle({ radius: 5, weight: 1.2 }); });
+
+    // Popup saat diklik
+    marker.bindPopup(
+      '<div style="font-family:sans-serif">' +
+      '<b style="font-size:13px">' + f.properties.NAMOBJ + '</b><br>' +
+      '<span style="font-size:11px;color:' + warna + '">' + f.properties.REMARK + '</span>' +
+      '</div>',
+      { maxWidth: 220 }
+    );
+
+    layerSekolah.addLayer(marker);
+  });
+}
+
+
+// ================================================================
+// 8. HITUNG & TAMPILKAN JUMLAH PER JENJANG DI TOMBOL FILTER
+// ================================================================
+var hitungJenjang = {};
+dataSekolah.features.forEach(function(f) {
+  var r = f.properties.REMARK;
+  hitungJenjang[r] = (hitungJenjang[r] || 0) + 1;
+});
+
+document.getElementById('cnt-semua').textContent   = dataSekolah.features.length;
+document.getElementById('cnt-sd').textContent      = hitungJenjang['Pendidikan Dasar'] || 0;
+document.getElementById('cnt-smp').textContent     = hitungJenjang['Pendidikan Menengah Pertama'] || 0;
+document.getElementById('cnt-sma').textContent     = hitungJenjang['Pendidikan Menengah Umum'] || 0;
+document.getElementById('cnt-tinggi').textContent  = hitungJenjang['Pendidikan Tinggi'] || 0;
+document.getElementById('cnt-agama').textContent   = hitungJenjang['Pendidikan Keagamaan'] || 0;
+document.getElementById('cnt-paud').textContent    = hitungJenjang['Pendidikan Anak Usia Dini'] || 0;
+
+
+// ================================================================
+// 9. EVENT LISTENER TOMBOL FILTER
+// ================================================================
+document.querySelectorAll('.filter-btn').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    // Hapus class active dari semua tombol
+    document.querySelectorAll('.filter-btn').forEach(function(b) {
+      b.classList.remove('active');
+    });
+    // Aktifkan tombol yang diklik
+    btn.classList.add('active');
+    filterAktif = btn.dataset.jenjang;
+    renderSekolah(); // render ulang marker
+  });
+});
+
+
+// ================================================================
+// 10. EVENT LISTENER SEARCH BOX
+// ================================================================
+document.getElementById('search').addEventListener('input', function(e) {
+  kataCari = e.target.value.toLowerCase().trim();
+  renderSekolah(); // render ulang saat ketik
+});
+
+
+// ================================================================
+// 11. JALANKAN PERTAMA KALI
+// ================================================================
+renderSekolah();
+
+</script>
+</body>
+</html>
